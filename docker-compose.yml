@@ -1,0 +1,112 @@
+services:
+  mysql-users:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: netflix_user_service
+      MYSQL_USER: miniflix
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-users-data:/var/lib/mysql
+      - ./mysql/user:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mysql-subscriptions:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: subscription_service
+      MYSQL_USER: miniflix
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-subscriptions-data:/var/lib/mysql
+      - ./mysql/subscription:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mysql-content:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: content_database
+      MYSQL_USER: miniflix
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-content-data:/var/lib/mysql
+      - ./mysql/content:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  user-service:
+    build:
+      context: ./User-Service1/User-Service1
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-users:3306/netflix_user_service
+      SPRING_DATASOURCE_USERNAME: miniflix
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+    ports:
+      - "8088:8088"
+    depends_on:
+      mysql-users:
+        condition: service_healthy
+
+  subscription-service:
+    build:
+      context: ./Subscription-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-subscriptions:3306/subscription_service
+      SPRING_DATASOURCE_USERNAME: miniflix
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+    ports:
+      - "8087:8087"
+    depends_on:
+      mysql-subscriptions:
+        condition: service_healthy
+
+  content-service:
+    build:
+      context: ./content-service22/content-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-content:3306/content_database
+      SPRING_DATASOURCE_USERNAME: miniflix
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-miniflix_password}
+      VIDEO_STORAGE_PATH: /var/lib/miniflix/videos/
+    ports:
+      - "8082:8082"
+    volumes:
+      - content-videos:/var/lib/miniflix/videos
+    depends_on:
+      mysql-content:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./user-management-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - user-service
+      - subscription-service
+      - content-service
+
+volumes:
+  mysql-users-data:
+  mysql-subscriptions-data:
+  mysql-content-data:
+  content-videos:
